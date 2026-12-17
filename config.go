@@ -17,6 +17,11 @@ type Game struct {
 	Preset  string `json:"preset"`  // preset name used for this game
 	Setup   string `json:"setup"`   // "race" (ReShade off, Optic on) | "photo" (ReShade on, Optic paused) | ""
 	Pending string `json:"pending"` // ReShade switch waiting for the game to close: "on" | "off" | ""
+
+	// MX Bikes files (see gamefiles.go)
+	TexLevel   int    `json:"texLevel"`   // texture_quality used when "Sharper textures" is on
+	TexPending string `json:"texPending"` // waiting for the game to close: "off" | "0".."3" | ""
+	DWPending  string `json:"dwPending"`  // DirtWorks switch waiting for the game to close: "on" | "off" | ""
 }
 
 type Config struct {

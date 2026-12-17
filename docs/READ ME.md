@@ -86,6 +86,27 @@ Some players get a faint tinted rectangle over the screen ("like sunglasses"), u
 
 After every update, Optic shows what changed since the previous build, once. Open it again any time from Settings > What's new.
 
+## MX Bikes files: sharper textures and DirtWorks
+
+The **MX Bikes files** card has two switches. If MX Bikes is open when you flip one, Optic waits and makes the change as soon as you close the game.
+
+**Sharper textures** adds `texture_quality` to the `[core]` section of MX Bikes' `global.ini` (in Documents\PiBoSo\MX Bikes), and removes it again when switched off, which gives the game's default (4, compressed). Pick the level from the list:
+
+| Level | Textures |
+| --- | --- |
+| 0 | Uncompressed, OpenGL default |
+| 1 | Uncompressed, 32 bits: the best quality and much faster loading |
+| 2 | Uncompressed, 16 bits |
+| 3 | Compressed, OpenGL driver |
+
+Sharper textures use more video memory and cost FPS, so turn them on for photos and off for racing. Levels 0 to 2 aren't recommended online. Optic keeps a copy of your original file as `global.ini.optic-backup`.
+
+**DirtWorks graphics** appears when the DirtWorks overhaul is installed. Switching it off moves DirtWorks' files (opengl32.dll, soft_oal.dll, soft_oal_game.dll and plugins\dirtworks-replay.dlo) into an `Optic switch` folder inside the MX Bikes folder and puts the game's original soft_oal.dll back. Switching it on reverses that. DirtWorks' settings stay where they are.
+
+- The first time, click **Set up the switch**. Optic picks up the original soft_oal.dll you saved on your Desktop before installing DirtWorks (or asks you to find it) and keeps its own copy, so you can delete the Desktop copy afterwards.
+- ReShade and DirtWorks both use opengl32.dll, so only one can be on. Turning DirtWorks on switches ReShade off. While DirtWorks is on, Photo setup asks you to switch DirtWorks off first.
+- After a DirtWorks update, install it as usual with DirtWorks switched on.
+
 ## Upgrading from ClearRide or an older Optic
 
 Optic is the new name for ClearRide. Just run the installer: it closes the old app, copies your looks and settings across and replaces the old "Start with Windows" entry. You can then delete any old ClearRide.exe or Optic.exe you kept in a folder.

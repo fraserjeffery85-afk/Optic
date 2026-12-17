@@ -2,6 +2,13 @@
 
 Each section here appears in Optic's "What's new" pop-up and as the release notes on GitHub. Newest first. Format: `## <version> (<date>)`, an optional "Changes since …" line, then `- **Title**: description` bullets.
 
+## 1.2.0 (17 December 2026)
+Changes since Optic V1.1.1
+- **Sharper textures switch**: a new MX Bikes files card turns texture_quality on or off in MX Bikes' global.ini, so you can have sharper textures for photos and the game's faster default for racing. Pick the level (0 to 3) from the list. If MX Bikes is open, the change is made when you close it. Levels 0 to 2 aren't recommended online.
+- **DirtWorks switch**: if the DirtWorks graphics overhaul is installed, switch it off and on from Optic. Optic swaps DirtWorks' files with the game's own files (your DirtWorks settings are kept). The first time, click Set up so Optic can keep the original soft_oal.dll you saved on your Desktop.
+- **ReShade and DirtWorks**: both use opengl32.dll, so they can't run together. Turning DirtWorks on switches ReShade off, and Photo setup turns ReShade back on once DirtWorks is off.
+- **Fix: DirtWorks mistaken for ReShade**: Optic read DirtWorks' opengl32.dll as ReShade, so the Race/Photo switch could have renamed it over your ReShade file. ReShade is now recognised properly, and the switch never replaces another file.
+
 ## 1.1.1 (30 October 2026)
 Changes since Optic V1.1
 - **Smoother switch from the old zip version**: the installer now also closes an old Optic.exe you kept on your desktop or in Downloads, so you don't have to exit it from the tray first. Delete the old file afterwards; your looks and settings are kept.

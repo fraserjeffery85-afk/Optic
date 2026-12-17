@@ -225,6 +225,7 @@ type uiGame struct {
 	Reshade ReShadeState `json:"reshade"`
 	Setup   string       `json:"setup"`
 	Pending string       `json:"pending"`
+	Files   *uiFiles     `json:"files"` // MX Bikes only
 }
 
 type uiState struct {
@@ -276,7 +277,7 @@ func (a *App) state() uiState {
 		s.Looks = append(s.Looks, uiLook{p.Name, p.BuiltIn, p.Settings, saved, p.Dirty()})
 	}
 	for _, g := range c.Games {
-		s.Games = append(s.Games, uiGame{g.Name, g.Exe, g.Folder, g.Preset, running[g.Exe], reshadeState(g.Folder), g.Setup, g.Pending})
+		s.Games = append(s.Games, uiGame{g.Name, g.Exe, g.Folder, g.Preset, running[g.Exe], reshadeState(g.Folder), g.Setup, g.Pending, gameFiles(g)})
 	}
 	if s.Looks == nil {
 		s.Looks = []uiLook{}
@@ -596,6 +597,22 @@ func (a *App) bind() {
 		err := a.setSetup(i, setup)
 		return a.state(), err
 	})
+	b("setTextures", func(i int, on bool, level int) (uiState, error) {
+		err := a.setTextures(i, on, level)
+		return a.state(), err
+	})
+	type filesResult struct {
+		State uiState `json:"state"`
+		Note  string  `json:"note"`
+	}
+	b("setDirtWorks", func(i int, on bool) (filesResult, error) {
+		note, err := a.setDirtWorksSwitch(i, on)
+		return filesResult{a.state(), note}, err
+	})
+	b("setupDirtWorks", func(i int) (filesResult, error) {
+		note, err := a.setupDirtWorks(i)
+		return filesResult{a.state(), note}, err
+	})
 
 	b("setOption", func(key string, value interface{}) uiState {
 		cfgMu.Lock()
@@ -719,6 +736,12 @@ func (a *App) setSetup(i int, setup string) error {
 	if !st.Installed && want {
 		return errors.New("ReShade isn't installed for " + g.Name + ", so there's nothing to switch on")
 	}
+	if want && st.DLL == "opengl32.dll" {
+		dw := dirtWorksState(g.Folder)
+		if (dw.On && g.DWPending != "off") || g.DWPending == "on" {
+			return errors.New("DirtWorks is on, and it uses the same file as ReShade (opengl32.dll), so ReShade can't be on at the same time. Switch DirtWorks off first, then pick Photo setup")
+		}
+	}
 	pending := ""
 	if st.Installed && st.On != want {
 		if runningProcesses()[g.Exe] {
@@ -755,6 +778,7 @@ func (a *App) loop() {
 	var running map[string]bool
 	var applied *Desired // what the engine was last told
 	flips := 0           // consecutive ticks wanting the opposite on/off state
+	var filesCache map[string]*uiFiles
 	for range t.C {
 		if a.exiting {
 			return
@@ -784,7 +808,13 @@ func (a *App) loop() {
 				continue
 			}
 			if err := setReShade(g.Folder, g.Pending == "on"); err != nil {
+				// don't retry every tick: tell the person once and give up
 				logf("pending ReShade switch for %s failed: %v", g.Name, err)
+				a.updateGame(gi, g.Exe, func(x *Game) { x.Pending = "" })
+				games[gi].Pending = ""
+				msg := "Couldn't switch ReShade for " + g.Name + ": " + err.Error()
+				a.notifyUI()
+				a.w.Dispatch(func() { a.tray.Notify(appName, msg) })
 				continue
 			}
 			cfgMu.Lock()
@@ -798,6 +828,26 @@ func (a *App) loop() {
 			a.w.Dispatch(func() {
 				a.tray.Notify(appName, "ReShade switched "+map[bool]string{true: "ON", false: "OFF"}[g.Pending == "on"]+" for "+g.Name+".")
 			})
+		}
+
+		// texture / DirtWorks switches chosen while the game was open
+		for gi, g := range games {
+			if (g.TexPending == "" && g.DWPending == "") || running[g.Exe] {
+				continue
+			}
+			msgs := a.applyPendingFiles(gi, g)
+			games[gi].TexPending, games[gi].DWPending = "", ""
+			a.notifyUI()
+			for _, m := range msgs {
+				m := m
+				a.w.Dispatch(func() { a.tray.Notify(appName, m) })
+			}
+		}
+		if tick%5 == 1 || filesCache == nil {
+			filesCache = map[string]*uiFiles{}
+			for _, g := range games {
+				filesCache[g.Exe] = gameFiles(g)
+			}
 		}
 
 		a.mu.Lock()
@@ -888,7 +938,13 @@ func (a *App) loop() {
 		}
 		st := uiStatus{Text: text, Error: errText, Active: d != nil}
 		for _, g := range games {
-			st.Games = append(st.Games, uiGame{Name: g.Name, Exe: g.Exe, Running: running[g.Exe], Reshade: reshadeState(g.Folder), Setup: g.Setup, Pending: g.Pending})
+			f := filesCache[g.Exe]
+			if f != nil { // pending switches change straight away, the files every 1.5 s
+				c := *f
+				c.TexLevel, c.TexPending, c.DWPending = g.TexLevel, g.TexPending, g.DWPending
+				f = &c
+			}
+			st.Games = append(st.Games, uiGame{Name: g.Name, Exe: g.Exe, Running: running[g.Exe], Reshade: reshadeState(g.Folder), Setup: g.Setup, Pending: g.Pending, Files: f})
 		}
 		b, _ := json.Marshal(st)
 		if s := string(b); s != last {

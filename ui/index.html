@@ -116,6 +116,13 @@ input[type=range]:focus-visible::-webkit-slider-thumb{outline:3px solid var(--bl
 .rsnote.pending{color:#ffd0a8;background:#2a1a12;border:1px solid #6b3a20;border-radius:12px;padding:10px 12px}
 .rsbadge{text-transform:none;letter-spacing:0;font-size:.95em;padding:3px 10px;border-radius:999px;background:var(--panel3);color:var(--text)}
 .rsbadge.on{background:#fff;color:#141519}
+.files .opt{cursor:default;padding:12px 0}
+.files .opt:last-of-type{border-bottom:0}
+.files .opt .switch{cursor:pointer}
+.files .opt .switch.dis{opacity:.4;cursor:not-allowed}
+.files select{width:100%;margin-top:4px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:.86em}
+.files .sub{margin:-4px 0 10px}
+.files .warn{color:#ffd0a8;font-size:.78em;margin-top:6px}
 .keys{color:var(--muted);font-size:.84em;line-height:2.05}
 kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:1px 7px;color:var(--text);font:inherit;font-size:.88em}
 .note{background:#2a2412;border:1px solid #574a1c;color:#ffe3a1;border-radius:12px;padding:10px 14px;font-size:.8em;margin-top:8px}
@@ -266,6 +273,23 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:3p
       </div>
       <div class="rsnote" id="rsNone" style="display:none">ReShade isn't installed for this game, so there's nothing to switch. Optic works on its own.</div>
       <button class="link" id="plainBtn">Start the game from here instead</button>
+    </section>
+
+    <section class="card files" id="filesCard" style="display:none">
+      <h2>MX Bikes files</h2>
+      <div class="opt"><div class="txt"><b>Sharper textures</b><span>Adds texture_quality to MX Bikes' global.ini. Lower FPS and more video memory, so it's best for photos.</span></div><div class="switch" id="texSw" role="switch" tabindex="0"></div></div>
+      <div class="sub">
+        <select id="texLevel" title="texture_quality used when Sharper textures is on"></select>
+        <div class="warn" id="texWarn">Levels 0 to 2 aren't recommended online: switch this off before you race.</div>
+        <div class="rsnote" id="texNote"></div>
+      </div>
+      <div id="dwBox">
+        <div class="opt"><div class="txt"><b>DirtWorks graphics</b><span>Swaps DirtWorks' files and the game's own files, so you can ride with or without it.</span></div><div class="switch" id="dwSw" role="switch" tabindex="0"></div></div>
+        <div class="sub">
+          <div class="rsnote" id="dwNote"></div>
+          <button class="btn" id="dwSetup" style="margin-top:10px">Set up the switch…</button>
+        </div>
+      </div>
     </section>
 
     <section class="card keys">
@@ -621,6 +645,7 @@ function renderGame(){
     note.textContent = `Start ${g.name} from the MXB App or Steam as normal. Change this any time; if the game is open, the switch happens when you close it.`;
   }
   $("plainBtn").textContent = `Start ${g.name} from here instead`;
+  renderFiles(g);
   $("removeGame").style.display = S.games.length ? "" : "none";
 }
 $("gameSel").onchange = async e=>{ S = await api.selectGame(+e.target.value); renderAll() };
@@ -634,6 +659,62 @@ async function setSetup(setup){
     toast(g.pending ? `ReShade will switch ${g.pending.toUpperCase()} when ${g.name} closes` : (setup === "race" ? "Race setup: ReShade off, Optic on" : "Photo setup: ReShade on, Optic paused"));
   } catch(e){ alertBox("Couldn't switch ReShade", String(e)) }
 }
+/* ---------------- MX Bikes files: texture quality + DirtWorks ---------------- */
+const TEX_LEVELS = [[0,"0 · uncompressed, OpenGL default"],[1,"1 · uncompressed, 32 bits (best quality, fast loading)"],[2,"2 · uncompressed, 16 bits"],[3,"3 · compressed, OpenGL driver"]];
+$("texLevel").innerHTML = TEX_LEVELS.map(([v,t])=>`<option value="${v}">${t}</option>`).join("");
+function renderFiles(g){
+  const f = g && g.files;
+  $("filesCard").style.display = f ? "" : "none";
+  if (!f) return;
+  const t = f.textures, texWant = f.texPending ? f.texPending !== "off" : t.on;
+  const level = f.texPending && f.texPending !== "off" ? +f.texPending : (t.on ? t.level : f.texLevel);
+  $("texSw").classList.toggle("on", texWant);
+  $("texSw").classList.toggle("dis", !t.found);
+  if (document.activeElement !== $("texLevel")) $("texLevel").value = String(Math.min(3, Math.max(0, level)));
+  $("texWarn").style.display = level <= 2 ? "" : "none";
+  const tn = $("texNote");
+  if (!t.found){ tn.className = "rsnote"; tn.textContent = "MX Bikes' global.ini wasn't found. Start MX Bikes once so it creates it, then try again." }
+  else if (f.texPending){ tn.className = "rsnote pending"; tn.textContent = `${g.name} is open, so this changes when you close the game (${f.texPending === "off" ? "back to the game's default" : "texture_quality=" + f.texPending}).` }
+  else { tn.className = "rsnote"; tn.textContent = t.on ? `On now: texture_quality=${t.level}. Takes effect the next time ${g.name} starts.` : "Off now: the game's default (compressed textures)." }
+
+  const d = f.dirtworks;
+  $("dwBox").style.display = d.installed ? "" : "none";
+  if (!d.installed) return;
+  const dwWant = f.dwPending ? f.dwPending === "on" : d.on;
+  $("dwSw").classList.toggle("on", dwWant);
+  $("dwSw").classList.toggle("dis", d.on && !d.ready);
+  $("dwSetup").style.display = d.ready ? "none" : "";
+  const dn = $("dwNote");
+  if (f.dwPending){ dn.className = "rsnote pending"; dn.textContent = `${g.name} is open, so DirtWorks will switch ${f.dwPending.toUpperCase()} as soon as you close the game.` }
+  else if (!d.ready){ dn.className = "rsnote pending"; dn.textContent = `To switch DirtWorks off, Optic needs the game's original ${d.missing.join(", ")}: the copy you saved (on your Desktop) before installing DirtWorks. Click Set up once; Optic keeps it safe from then on.` }
+  else { dn.className = "rsnote"; dn.textContent = (d.on ? "On now." : "Off now: the game's own files are back.") + (g.reshade.installed ? " ReShade can't run while DirtWorks is on, because they share opengl32.dll." : "") }
+}
+async function setTex(on, level){
+  const g = game();
+  try {
+    S = await api.setTextures(S.selectedGame, on, level); renderGame();
+    const f = game().files;
+    toast(f.texPending ? `Texture quality changes when ${g.name} closes` : (on ? `Sharper textures on (texture_quality=${level})` : "Sharper textures off (game default)"));
+  } catch(e){ alertBox("Couldn't change texture quality", String(e)) }
+}
+$("texSw").onclick = ()=>{ const f = game().files; if (!f.textures.found) return; const on = !$("texSw").classList.contains("on"); setTex(on, +$("texLevel").value) };
+$("texLevel").onchange = ()=>{ const on = $("texSw").classList.contains("on"); setTex(on, +$("texLevel").value) };
+$("dwSw").onclick = async ()=>{
+  const g = game(), d = g.files.dirtworks;
+  if (d.on && !d.ready) return $("dwSetup").click();
+  const on = !$("dwSw").classList.contains("on");
+  try {
+    const r = await api.setDirtWorks(S.selectedGame, on); S = r.state; renderGame();
+    const f = game().files;
+    toast(f.dwPending ? `DirtWorks will switch ${f.dwPending.toUpperCase()} when ${g.name} closes` : `DirtWorks ${on ? "on" : "off"}` + (r.note ? " · " + r.note : ""));
+  } catch(e){ alertBox("Couldn't switch DirtWorks", String(e)) }
+};
+$("dwSetup").onclick = async ()=>{
+  try { const r = await api.setupDirtWorks(S.selectedGame); S = r.state; renderGame(); toast(r.note) }
+  catch(e){ if (String(e).replace(/^Error:?\s*/,"")) alertBox("Couldn't set up the DirtWorks switch", String(e)) }
+};
+[$("texSw"), $("dwSw")].forEach(x => x.onkeydown = e => { if (e.key === " " || e.key === "Enter"){ e.preventDefault(); x.click() } });
+
 $("raceBtn").onclick = ()=>setSetup("race"); $("photoBtn").onclick = ()=>setSetup("photo");
 $("plainBtn").onclick = async ()=>{ try { await api.launch("plain"); toast("Starting the game…") } catch(e){ alertBox("Couldn't start", String(e)) } };
 
@@ -708,7 +789,7 @@ window.onStatus = st => {
   $("statusText").textContent = st.text + (st.error ? "  —  " + st.error : "");
   $("statusbar").classList.toggle("err", !!st.error);
   document.querySelector(".master").classList.toggle("active", st.active);
-  if (S && st.games) { st.games.forEach((g,i)=>{ if (S.games[i]){ Object.assign(S.games[i], {running:g.running, reshade:g.reshade, setup:g.setup, pending:g.pending}) } }); renderGame() }
+  if (S && st.games) { st.games.forEach((g,i)=>{ if (S.games[i]){ Object.assign(S.games[i], {running:g.running, reshade:g.reshade, setup:g.setup, pending:g.pending}, g.files ? {files:g.files} : {}) } }); renderGame() }
 };
 window.onStateChanged = async () => { S = await api.state(); renderAll() };  // e.g. hotkeys changed a look
 
@@ -794,7 +875,8 @@ function mock(k, a){
   if (!window._M) window._M = {version:"1.1.0",lastSeenVersion:"1.0.3",fresh:false,enabled:true,mode:"focused",monitors:"game",skipReShade:false,startWithWindows:true,startMinimized:false,checkUpdates:true,updatesEnabled:true,uiScale:1,previewDesktop:false,
     satName:"NVIDIA digital vibrance",fullRange:false,editor:"ReShade Style (Levels + Clarity)",selectedGame:0,
     looks:[["Off",{}],["ReShade Style (Levels + Clarity)",{whitePoint:221,shadows:40,contrast:6}],["Shadow Detail",{shadows:60,highlights:-20,gamma:1.08}],["Night / Supercross",{shadows:80,gamma:1.15,blackFloor:4,saturation:15}],["Bright Day / Glare",{highlights:-50,shadows:20,contrast:8}],["Punchy Colour",{contrast:15,saturation:35,shadows:15}],["Max Visibility",{whitePoint:230,shadows:100,highlights:-30,gamma:1.2,blackFloor:6,contrast:10,saturation:30}]].map(([n,s])=>({name:n,builtIn:true,settings:Object.assign({},N,s),saved:Object.assign({},N,s)})),
-    games:[{name:"MX Bikes",exe:"mxbikes.exe",folder:"C:\\Steam\\steamapps\\common\\MX Bikes",preset:"ReShade Style (Levels + Clarity)",running:false,reshade:{installed:true,on:false,dll:"opengl32.dll"}}]};
+    games:[{name:"MX Bikes",exe:"mxbikes.exe",folder:"C:\\Steam\\steamapps\\common\\MX Bikes",preset:"ReShade Style (Levels + Clarity)",running:false,reshade:{installed:true,on:false,dll:"opengl32.dll"},
+      files:{textures:{found:true,on:true,level:0,file:"global.ini"},texLevel:0,texPending:"",dirtworks:{installed:true,on:true,ready:false,missing:["soft_oal.dll"]},dwPending:""}}]};
   const M = window._M, clone = () => JSON.parse(JSON.stringify(M));
   switch(k){
     case "state": return Promise.resolve(clone());
@@ -813,6 +895,9 @@ function mock(k, a){
     case "updateDownload": { let p=0; const v=Object.assign({},window.MOCK_UPDATE); const t=setInterval(()=>{ p+=.25; window.onUpdate(Object.assign(v,{status:p>=1?"ready":"downloading",progress:Math.min(p,1)})); if(p>=1) clearInterval(t) },120); return Promise.resolve(null) }
     case "updateInstall": window.MOCK_INSTALLED = true; return Promise.resolve(null);
     case "updateSkip": window.onUpdate({status:"idle",current:M.version}); return Promise.resolve(null);
+    case "setTextures": { const f = M.games[a[0]].files; f.texLevel = a[2]; if (M.games[a[0]].running) f.texPending = a[1] ? String(a[2]) : "off"; else { f.textures.on = a[1]; f.textures.level = a[2] } return Promise.resolve(clone()) }
+    case "setDirtWorks": { const g = M.games[a[0]], f = g.files; if (g.running) f.dwPending = a[1] ? "on" : "off"; else { f.dirtworks.on = a[1]; if (a[1]) g.reshade.on = false } return Promise.resolve({state:clone(), note: a[1] && g.setup==="photo" ? "ReShade was switched off: it uses the same file as DirtWorks (opengl32.dll)." : ""}) }
+    case "setupDirtWorks": { const f = M.games[a[0]].files; f.dirtworks.ready = true; f.dirtworks.missing = []; return Promise.resolve({state:clone(), note:"Saved the original soft_oal.dll (found on your Desktop). The DirtWorks switch is ready."}) }
     case "setSetup": { const g = M.games[a[0]]; g.setup = a[1]; if (g.running) g.pending = a[1]==="photo"?"on":"off"; else g.reshade.on = a[1]==="photo"; return Promise.resolve(clone()) }
     default: return Promise.resolve(clone());
   }
