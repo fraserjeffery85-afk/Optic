@@ -187,6 +187,51 @@ func (a *App) setupDirtWorks(i int) (string, error) {
 	return "Saved the original " + joinList(saved) + ". The DirtWorks switch is ready.", nil
 }
 
+// addDirtWorksOriginal saves another original file (such as the opengl32.dll
+// that was in the game folder before DirtWorks), put back when it's off.
+func (a *App) addDirtWorksOriginal(i int) (string, error) {
+	g, err := a.gameAt(i)
+	if err != nil {
+		return "", err
+	}
+	st := dirtWorksState(g.Folder)
+	if !st.Installed {
+		return "", errors.New("DirtWorks isn't installed in " + g.Name + "'s folder")
+	}
+	if !st.On && runningProcesses()[g.Exe] {
+		return "", errors.New("close " + g.Name + " first: while DirtWorks is off, the file goes straight into the game folder")
+	}
+	path, ok := openFileDialog(a.hwnd, "Pick an original file from before you installed DirtWorks",
+		[][2]string{{"Files DirtWorks replaces", "opengl32.dll;soft_oal.dll;soft_oal_game.dll;dirtworks-replay.dlo"}, {"All files (*.*)", "*.*"}}, desktopDir())
+	if !ok {
+		return "", errors.New("")
+	}
+	name, err := saveDirtWorksOriginal(g.Folder, path)
+	if err != nil {
+		return "", err
+	}
+	logf("DirtWorks original added for %s: %s", g.Name, name)
+	if st.On {
+		return "Saved the original " + filepath.Base(name) + ". It goes back in when you switch DirtWorks off.", nil
+	}
+	return "Saved the original " + filepath.Base(name) + " and put it in the game folder (DirtWorks is off).", nil
+}
+
+func (a *App) removeDirtWorksOriginal(i int, name string) error {
+	g, err := a.gameAt(i)
+	if err != nil {
+		return err
+	}
+	if st := dirtWorksState(g.Folder); !st.On && runningProcesses()[g.Exe] {
+		return errors.New("close " + g.Name + " first: while DirtWorks is off, the file is taken out of the game folder")
+	}
+	if err := removeDirtWorksOriginal(g.Folder, name); err != nil {
+		return err
+	}
+	logf("DirtWorks original removed for %s: %s", g.Name, name)
+	return nil
+}
+
 func joinList(s []string) string {
 	out := ""
 	for i, x := range s {

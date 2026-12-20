@@ -609,6 +609,14 @@ func (a *App) bind() {
 		note, err := a.setDirtWorksSwitch(i, on)
 		return filesResult{a.state(), note}, err
 	})
+	b("addDirtWorksOriginal", func(i int) (filesResult, error) {
+		note, err := a.addDirtWorksOriginal(i)
+		return filesResult{a.state(), note}, err
+	})
+	b("removeDirtWorksOriginal", func(i int, name string) (uiState, error) {
+		err := a.removeDirtWorksOriginal(i, name)
+		return a.state(), err
+	})
 	b("setupDirtWorks", func(i int) (filesResult, error) {
 		note, err := a.setupDirtWorks(i)
 		return filesResult{a.state(), note}, err
@@ -740,6 +748,9 @@ func (a *App) setSetup(i int, setup string) error {
 		dw := dirtWorksState(g.Folder)
 		if (dw.On && g.DWPending != "off") || g.DWPending == "on" {
 			return errors.New("DirtWorks is on, and it uses the same file as ReShade (opengl32.dll), so ReShade can't be on at the same time. Switch DirtWorks off first, then pick Photo setup")
+		}
+		if !dw.On && contains(dw.Originals, "opengl32.dll") {
+			return errors.New("the original opengl32.dll that Optic puts back when DirtWorks is off uses the same file name as ReShade, so ReShade can't be switched on. Remove it from DirtWorks' original files to use ReShade")
 		}
 	}
 	pending := ""

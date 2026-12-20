@@ -179,8 +179,9 @@ func dwStore(folder, set string) string { return filepath.Join(folder, dwStoreNa
 type DirtWorksState struct {
 	Installed bool     `json:"installed"`
 	On        bool     `json:"on"`
-	Ready     bool     `json:"ready"`   // the original files are saved, so it can be switched
-	Missing   []string `json:"missing"` // originals still needed
+	Ready     bool     `json:"ready"`     // the original files are saved, so it can be switched
+	Missing   []string `json:"missing"`   // originals still needed
+	Originals []string `json:"originals"` // files put back when DirtWorks is off
 }
 
 type markCache struct {
@@ -222,13 +223,38 @@ func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func isDirtWorksDLL(path string) bool { return fileHas(path, "Dirtworks") }
 
+// dwNames are the file names (with folder) that can be swapped.
+func dwName(name string) string {
+	for _, f := range dwFiles {
+		if strings.EqualFold(filepath.ToSlash(f), filepath.ToSlash(name)) || strings.EqualFold(filepath.Base(f), name) {
+			return f
+		}
+	}
+	return ""
+}
+
+// storedOriginals lists the files kept in "Optic switch\Original".
+func storedOriginals(folder string) []string {
+	out := []string{}
+	for _, f := range dwFiles {
+		if exists(filepath.Join(dwStore(folder, "Original"), f)) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 func dirtWorksState(folder string) DirtWorksState {
 	if folder == "" {
 		return DirtWorksState{}
 	}
-	on := isDirtWorksDLL(filepath.Join(folder, "opengl32.dll"))
+	game := filepath.Join(folder, "opengl32.dll")
+	// The original opengl32.dll can be a DirtWorks-style renderer itself, so
+	// "off" is told apart by being the saved original, not by its contents.
+	origGL := filepath.Join(dwStore(folder, "Original"), "opengl32.dll")
+	on := isDirtWorksDLL(game) && !(exists(origGL) && sameFile(game, origGL))
 	stored := exists(filepath.Join(dwStore(folder, "DirtWorks"), "opengl32.dll"))
-	st := DirtWorksState{Installed: on || stored, On: on}
+	st := DirtWorksState{Installed: on || stored, On: on, Missing: []string{}, Originals: storedOriginals(folder)}
 	if !st.Installed {
 		return st
 	}
@@ -240,10 +266,46 @@ func dirtWorksState(folder string) DirtWorksState {
 		}
 	}
 	st.Ready = len(st.Missing) == 0
-	if st.Missing == nil {
-		st.Missing = []string{}
-	}
 	return st
+}
+
+type hashCache struct {
+	size, mod int64
+	sum       string
+}
+
+var hashes = map[string]hashCache{}
+
+// cachedHash is fileHash, remembered by size and date.
+func cachedHash(p string) string {
+	fi, err := os.Stat(p)
+	if err != nil || fi.IsDir() {
+		return ""
+	}
+	markMu.Lock()
+	c, ok := hashes[p]
+	markMu.Unlock()
+	if ok && c.size == fi.Size() && c.mod == fi.ModTime().UnixNano() {
+		return c.sum
+	}
+	sum, err := fileHash(p)
+	if err != nil {
+		return ""
+	}
+	markMu.Lock()
+	hashes[p] = hashCache{fi.Size(), fi.ModTime().UnixNano(), sum}
+	markMu.Unlock()
+	return sum
+}
+
+func sameFile(a, b string) bool {
+	fa, ea := os.Stat(a)
+	fb, eb := os.Stat(b)
+	if ea != nil || eb != nil || fa.Size() != fb.Size() {
+		return false
+	}
+	ha := cachedHash(a)
+	return ha != "" && ha == cachedHash(b)
 }
 
 func fileHash(p string) (string, error) {
@@ -286,32 +348,57 @@ func copyFile(src, dst string) error {
 }
 
 // saveDirtWorksOriginal stores the game's original copy of a file DirtWorks
-// replaced (e.g. the soft_oal.dll saved on the desktop before installing it).
+// replaced (e.g. the soft_oal.dll or opengl32.dll saved on the desktop before
+// installing it). While DirtWorks is off, the file also goes straight into the
+// game folder, so "off" matches the saved originals.
 func saveDirtWorksOriginal(folder, src string) (string, error) {
-	name := strings.ToLower(filepath.Base(src))
-	want := ""
-	for _, f := range dwReplaces {
-		if strings.EqualFold(f, name) {
-			want = f
-		}
-	}
+	want := dwName(filepath.Base(src))
 	if want == "" {
-		return "", fmt.Errorf("that's %s - pick the original %s you saved before installing DirtWorks", filepath.Base(src), strings.Join(dwReplaces, " / "))
-	}
-	if fileHas(src, "Dirtworks") || fileHas(src, "Holeshot") {
-		return "", errors.New("that " + want + " is DirtWorks' own version, not the game's original. Pick the copy you saved before installing DirtWorks")
-	}
-	if cur := filepath.Join(folder, want); exists(cur) && dirtWorksState(folder).On {
-		a, _ := fileHash(src)
-		b, _ := fileHash(cur)
-		if a != "" && a == b {
-			return "", errors.New("that " + want + " is the same as the one DirtWorks put in the game folder. Pick the copy you saved before installing DirtWorks")
+		names := []string{}
+		for _, f := range dwFiles {
+			names = append(names, filepath.Base(f))
 		}
+		return "", fmt.Errorf("that's %s. Optic can keep the originals of %s", filepath.Base(src), strings.Join(names, ", "))
+	}
+	st := dirtWorksState(folder)
+	dwCopy := filepath.Join(dwStore(folder, "DirtWorks"), want)
+	if st.On {
+		dwCopy = filepath.Join(folder, want)
+	}
+	if exists(dwCopy) && sameFile(src, dwCopy) {
+		return "", errors.New("that " + filepath.Base(want) + " is the one DirtWorks installed, not the original. Pick the copy you saved before installing DirtWorks")
 	}
 	if err := copyFile(src, filepath.Join(dwStore(folder, "Original"), want)); err != nil {
-		return "", errors.New("couldn't save the original " + want + ": " + err.Error())
+		return "", errors.New("couldn't save the original " + filepath.Base(want) + ": " + err.Error())
+	}
+	if st.Installed && !st.On {
+		if err := copyFile(src, filepath.Join(folder, want)); err != nil {
+			return "", errors.New("saved the original " + filepath.Base(want) + ", but couldn't put it in the game folder. Make sure MX Bikes is closed (" + err.Error() + ")")
+		}
 	}
 	return want, nil
+}
+
+// removeDirtWorksOriginal forgets a saved original (not the required ones).
+// While DirtWorks is off the file also leaves the game folder.
+func removeDirtWorksOriginal(folder, name string) error {
+	f := dwName(name)
+	if f == "" {
+		return errors.New("unknown file")
+	}
+	for _, r := range dwReplaces {
+		if r == f {
+			return errors.New(filepath.Base(f) + " is needed to switch DirtWorks off, so it can't be removed")
+		}
+	}
+	st := dirtWorksState(folder)
+	orig := filepath.Join(dwStore(folder, "Original"), f)
+	if st.Installed && !st.On && sameFile(filepath.Join(folder, f), orig) {
+		if err := os.Remove(filepath.Join(folder, f)); err != nil {
+			return errors.New("couldn't remove it from the game folder. Make sure MX Bikes is closed (" + err.Error() + ")")
+		}
+	}
+	return os.Remove(orig)
 }
 
 // fileMoves performs renames in order and can undo them if a later step fails.
@@ -336,6 +423,15 @@ func (m *fileMoves) undo() {
 		os.Rename(m.done[i][1], m.done[i][0])
 	}
 	m.done = nil
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 func lockedHint(err error) error {
@@ -380,24 +476,30 @@ func setDirtWorks(folder string, on bool) error {
 				return lockedHint(err)
 			}
 		}
-		for _, f := range dwReplaces {
+		var copied []string
+		for _, f := range storedOriginals(folder) {
 			if err := copyFile(filepath.Join(orig, f), filepath.Join(folder, f)); err != nil {
 				os.Remove(filepath.Join(folder, f))
+				for _, c := range copied {
+					os.Remove(filepath.Join(folder, c))
+				}
 				m.undo()
 				return lockedHint(err)
 			}
+			copied = append(copied, f)
 		}
 		os.RemoveAll(trash)
 		return nil
 	}
 
-	// switching on: opengl32.dll must be free (ReShade is switched off by the caller)
-	if p := filepath.Join(folder, "opengl32.dll"); exists(p) {
+	// switching on: the game's copies of the files DirtWorks replaces (the
+	// required ones, and any other saved originals) go to "Original"
+	if p := filepath.Join(folder, "opengl32.dll"); exists(p) && !exists(filepath.Join(orig, "opengl32.dll")) {
 		return errors.New("another opengl32.dll is in the game folder (ReShade uses the same file name). Switch ReShade off first")
 	}
-	for _, f := range dwReplaces {
+	for _, f := range dwFiles {
 		cur := filepath.Join(folder, f)
-		if !exists(cur) {
+		if !exists(cur) || !(exists(filepath.Join(orig, f)) || contains(dwReplaces, f)) {
 			continue
 		}
 		// the game's own copy: keep it as the original (a newer one, e.g. after a

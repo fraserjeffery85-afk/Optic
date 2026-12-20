@@ -104,6 +104,7 @@ Sharper textures use more video memory and cost FPS, so turn them on for photos 
 **DirtWorks graphics** appears when the DirtWorks overhaul is installed. Switching it off moves DirtWorks' files (opengl32.dll, soft_oal.dll, soft_oal_game.dll and plugins\dirtworks-replay.dlo) into an `Optic switch` folder inside the MX Bikes folder and puts the game's original soft_oal.dll back. Switching it on reverses that. DirtWorks' settings stay where they are.
 
 - The first time, click **Set up the switch**. Optic picks up the original soft_oal.dll you saved on your Desktop before installing DirtWorks (or asks you to find it) and keeps its own copy, so you can delete the Desktop copy afterwards.
+- To put back more of your original files (for example an opengl32.dll you had before DirtWorks), click **Add an original file** and pick it. The card lists every file Optic puts back; click × to stop putting one back.
 - ReShade and DirtWorks both use opengl32.dll, so only one can be on. Turning DirtWorks on switches ReShade off. While DirtWorks is on, Photo setup asks you to switch DirtWorks off first.
 - After a DirtWorks update, install it as usual with DirtWorks switched on.
 

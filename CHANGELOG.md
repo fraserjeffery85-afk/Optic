@@ -2,6 +2,11 @@
 
 Each section here appears in Optic's "What's new" pop-up and as the release notes on GitHub. Newest first. Format: `## <version> (<date>)`, an optional "Changes since …" line, then `- **Title**: description` bullets.
 
+## 1.2.1 (20 December 2026)
+Changes since Optic V1.2
+- **Choose every original file for DirtWorks off**: besides soft_oal.dll, you can add the other files you saved before installing DirtWorks (such as an opengl32.dll from an earlier renderer). Optic puts all of them back when DirtWorks is off. Use "Add an original file" in the MX Bikes files card, and the × on a file to stop putting it back.
+- **Fix: an earlier renderer counts as off**: an original opengl32.dll that is itself a DirtWorks-style renderer no longer makes Optic think DirtWorks is still on.
+
 ## 1.2.0 (20 December 2026)
 Changes since Optic V1.1.1
 - **Sharper textures switch**: a new MX Bikes files card turns texture_quality on or off in MX Bikes' global.ini, so you can have sharper textures for photos and the game's faster default for racing. Pick the level (0 to 3) from the list. If MX Bikes is open, the change is made when you close it. Levels 0 to 2 aren't recommended online.

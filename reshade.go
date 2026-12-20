@@ -91,7 +91,7 @@ func setReShade(folder string, on bool) error {
 	// never rename over another file: another mod (DirtWorks) can own the same name
 	if on {
 		if _, e := os.Stat(p); e == nil {
-			return errors.New("another " + st.DLL + " is in the game folder (DirtWorks uses the same file name as ReShade), so ReShade can't be switched on while DirtWorks is on")
+			return errors.New("another " + st.DLL + " (not ReShade) is in the game folder, for example DirtWorks', so ReShade can't be switched on. ReShade uses the same file name")
 		}
 		err = os.Rename(p+".off", p)
 	} else {

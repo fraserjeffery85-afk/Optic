@@ -239,3 +239,76 @@ func TestDirtWorksUndoOnFailure(t *testing.T) {
 		t.Fatal("files weren't put back after the failure")
 	}
 }
+
+// The person's "original" opengl32.dll can itself be an older DirtWorks-style
+// renderer: off must put it back, and still count as off.
+func TestDirtWorksOriginalRenderer(t *testing.T) {
+	g := dirtWorksGame(t)
+	desk := t.TempDir()
+	write(t, filepath.Join(desk, "soft_oal.dll"), "original openal")
+	write(t, filepath.Join(desk, "opengl32.dll"), "older renderer, as Dirtworks does it")
+	write(t, filepath.Join(desk, "readme.txt"), "x")
+	if _, err := saveDirtWorksOriginal(g, filepath.Join(desk, "readme.txt")); err == nil {
+		t.Fatal("accepted a file DirtWorks doesn't use")
+	}
+	for _, f := range []string{"soft_oal.dll", "opengl32.dll"} {
+		if _, err := saveDirtWorksOriginal(g, filepath.Join(desk, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st := dirtWorksState(g)
+	if !st.On || !st.Ready || strings.Join(st.Originals, ",") != "opengl32.dll,soft_oal.dll" {
+		t.Fatalf("state: %+v", st)
+	}
+	for round := 0; round < 2; round++ {
+		if err := setDirtWorks(g, false); err != nil {
+			t.Fatal(err)
+		}
+		if st := dirtWorksState(g); st.On || !st.Installed {
+			t.Fatalf("round %d: should read as off with the original renderer in place: %+v", round, st)
+		}
+		if read(filepath.Join(g, "opengl32.dll")) != "older renderer, as Dirtworks does it" || read(filepath.Join(g, "soft_oal.dll")) != "original openal" {
+			t.Fatalf("round %d: originals not put back", round)
+		}
+		if read(filepath.Join(g, "soft_oal_game.dll")) != "<missing>" || read(filepath.Join(g, "opengl32.dll.off")) != "ReShade by crosire" {
+			t.Fatalf("round %d: wrong files after off", round)
+		}
+		if err := setReShade(g, true); err == nil {
+			t.Fatal("ReShade must not replace the original opengl32.dll")
+		}
+		if err := setDirtWorks(g, true); err != nil {
+			t.Fatal(err)
+		}
+		if st := dirtWorksState(g); !st.On {
+			t.Fatalf("round %d: should be on: %+v", round, st)
+		}
+		if read(filepath.Join(g, "opengl32.dll")) != "Dirtworks renderer; looks for ReShade.ini" || read(filepath.Join(g, "soft_oal.dll")) != "Holeshot sound" {
+			t.Fatalf("round %d: DirtWorks files not back", round)
+		}
+		if read(filepath.Join(g, dwStoreName, "Original", "opengl32.dll")) != "older renderer, as Dirtworks does it" {
+			t.Fatalf("round %d: original lost", round)
+		}
+	}
+	// adding an original while off puts it in the game folder; removing takes it out
+	setDirtWorks(g, false)
+	if err := removeDirtWorksOriginal(g, "opengl32.dll"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(g, "opengl32.dll")) || dirtWorksState(g).On {
+		t.Fatal("removing the original while off should leave no opengl32.dll")
+	}
+	if err := removeDirtWorksOriginal(g, "soft_oal.dll"); err == nil {
+		t.Fatal("the required original must not be removable")
+	}
+	if _, err := saveDirtWorksOriginal(g, filepath.Join(desk, "opengl32.dll")); err != nil {
+		t.Fatal(err)
+	}
+	if read(filepath.Join(g, "opengl32.dll")) != "older renderer, as Dirtworks does it" || dirtWorksState(g).On {
+		t.Fatal("adding the original while off should put it in place and stay off")
+	}
+	// DirtWorks' own copy is refused as an original (while off: compared with the parked copy)
+	write(t, filepath.Join(desk, "dw", "opengl32.dll"), "Dirtworks renderer; looks for ReShade.ini")
+	if _, err := saveDirtWorksOriginal(g, filepath.Join(desk, "dw", "opengl32.dll")); err == nil {
+		t.Fatal("accepted DirtWorks' own opengl32.dll as an original")
+	}
+}
